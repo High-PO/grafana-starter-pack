@@ -104,11 +104,18 @@ jobs:
       - name: Load the relay image
         run: kind load docker-image slack-relay:e2e --name e2e
       - name: End-to-end test
-        run: ci/e2e/run.sh slack-relay:e2e
+        run: ci/e2e/run.sh slack-relay:e2e 2>&1 | tee "$RUNNER_TEMP/e2e.log"
+      # Job logs need a signed-in admin; annotations are public. On failure the output tail and
+      # cluster diagnostics are written as annotations so anyone can see why it failed.
       - name: Diagnostics
         if: failure()
         run: |
-          kubectl get pods -A -o wide || true
-          kubectl -n monitoring get events --sort-by=.lastTimestamp | tail -40 || true
-          kubectl -n monitoring logs deploy/starter-slack-relay --tail=50 || true
-          kubectl -n monitoring logs deploy/grafana -c grafana --tail=50 || true
+          annotate() {
+            body="$(tail -c 6000 | sed -e 's/%/%25/g' -e 's/\r//g' | sed -e ':a;N;$!ba;s/\n/%0A/g')"
+            echo "::error title=$1::$body"
+          }
+          tail -n 60 "$RUNNER_TEMP/e2e.log" 2>/dev/null | annotate "e2e output (tail)"
+          kubectl get pods -A -o wide 2>&1 | annotate "pods"
+          kubectl -n monitoring get events --sort-by=.lastTimestamp 2>&1 | tail -30 | annotate "events"
+          kubectl -n monitoring logs deploy/starter-slack-relay --tail=40 2>&1 | annotate "slack-relay log"
+          kubectl -n monitoring logs deploy/grafana -c grafana --tail=40 2>&1 | annotate "grafana log"

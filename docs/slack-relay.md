@@ -160,7 +160,7 @@ Bodies are fixed strings: nothing from the request is reflected.
 | Log `reason` | Cause |
 |---|---|
 | `signature_header_missing` | the contact point has no `hmacConfig` (old provisioning files) or the caller is not Grafana |
-| `signature_mismatch` | `SLACK_RELAY_HMAC_SECRET` in Grafana and `hmac-secret` in the relay Secret differ |
+| `signature_mismatch` | `SLACK_RELAY_HMAC_SECRET` in Grafana and `hmac-secret` in the relay Secret differ; a trailing newline counts (Grafana uses the value verbatim), so create both with `--from-literal` or `printf` rather than from a file that ends with a newline |
 | `timestamp_out_of_window` | clock skew between nodes larger than `RELAY_SIGNATURE_MAX_SKEW_SECONDS` |
 | `payload_unknown_field` | Grafana sends a field this relay version does not know (see above) |
 | `panel_dashboard_not_allowed` | a rule points at a dashboard missing from `RELAY_RENDER_DASHBOARDS` |

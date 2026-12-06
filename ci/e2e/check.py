@@ -67,9 +67,9 @@ def wait():
 
 def token(path):
     st, sa = call("POST", "/api/serviceaccounts", {"name": "slack-relay", "role": "Viewer"})
-    expect("service account", st in (200, 201))
+    expect("service account", st in (200, 201), f"HTTP {st}")
     st, tok = call("POST", f"/api/serviceaccounts/{sa['id']}/tokens", {"name": "slack-relay"})
-    expect("service account token", st == 200 and tok["key"].startswith("glsa_"))
+    expect("service account token", st == 200 and tok["key"].startswith("glsa_"), f"HTTP {st}")
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     os.write(fd, tok["key"].encode())
     os.close(fd)

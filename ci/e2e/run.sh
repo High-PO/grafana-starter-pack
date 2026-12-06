@@ -14,6 +14,10 @@ NS=monitoring
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 WORK="$(mktemp -d)"
+# Git Bash on Windows: hand Windows tools (kubectl.exe, helm.exe, python.exe) C:/... paths.
+if command -v cygpath >/dev/null 2>&1; then
+  HERE="$(cygpath -m "$HERE")"; ROOT="$(cygpath -m "$ROOT")"; WORK="$(cygpath -m "$WORK")"
+fi
 PF_PID=""
 cleanup() {
   [ -n "$PF_PID" ] && kill "$PF_PID" 2>/dev/null || true
@@ -22,16 +26,29 @@ cleanup() {
 trap cleanup EXIT
 umask 077
 
+PYTHON="${PYTHON:-python3}"
 KPS_VERSION=94.5.0
 GRAFANA_VERSION=14.7.1
 CURL_IMAGE=curlimages/curl:8.11.1
+
+# helm with retries: a busy API server (image pulls on a slow disk) can time out authorization
+# and answer "forbidden" once; the second attempt succeeds.
+helm_install() {
+  for attempt in 1 2 3; do
+    if helm upgrade --install "$@"; then return 0; fi
+    echo "helm attempt $attempt failed, retrying in 20s"; sleep 20
+  done
+  return 1
+}
 
 echo "== environment"
 echo "cgroup: $(stat -fc %T /sys/fs/cgroup 2>/dev/null || echo unknown) (cgroup2fs = v2, tmpfs = v1)"
 kubectl version | grep -i server
 
 echo "== secrets (random, never printed)"
-for name in db seckey oauth hmac admin; do openssl rand -hex 32 > "$WORK/$name"; done
+# No trailing newline: Grafana uses environment values verbatim, so "key\n" would be a different
+# HMAC key (and admin password) than "key".
+for name in db seckey oauth hmac admin; do openssl rand -hex 32 | tr -d '\r\n' > "$WORK/$name"; done
 printf 'xoxb-e2e-0000000000-fake-token' > "$WORK/slack"
 kubectl create namespace "$NS"
 kubectl -n "$NS" create secret generic postgres --from-file=password="$WORK/db"
@@ -47,18 +64,18 @@ kubectl apply -f "$HERE/postgres.yaml"
 kubectl -n "$NS" rollout status deploy/postgres --timeout=5m
 
 echo "== profile B: kube-prometheus-stack + Grafana"
-helm install kps oci://ghcr.io/prometheus-community/charts/kube-prometheus-stack --version "$KPS_VERSION" -n "$NS" \
+helm_install kps oci://ghcr.io/prometheus-community/charts/kube-prometheus-stack --version "$KPS_VERSION" -n "$NS" \
   -f "$ROOT/profiles/b-kps-separate-grafana/values-kube-prometheus-stack.yaml" -f "$HERE/values-kps.yaml" \
   --wait --timeout 15m
-helm install grafana oci://ghcr.io/grafana-community/helm-charts/grafana --version "$GRAFANA_VERSION" -n "$NS" \
+helm_install grafana oci://ghcr.io/grafana-community/helm-charts/grafana --version "$GRAFANA_VERSION" -n "$NS" \
   -f "$ROOT/profiles/b-kps-separate-grafana/values-grafana.yaml" -f "$HERE/values-grafana.yaml" \
   --wait --timeout 15m
 
 kubectl -n "$NS" port-forward --address 127.0.0.1 svc/grafana 13000:80 >/dev/null 2>&1 &
 PF_PID=$!
 export ADMIN_PASSWORD_FILE="$WORK/admin" HMAC_FILE="$WORK/hmac"
-python3 "$HERE/check.py" wait
-python3 "$HERE/check.py" token "$WORK/grafana-token"
+"$PYTHON" "$HERE/check.py" wait
+"$PYTHON" "$HERE/check.py" token "$WORK/grafana-token"
 
 echo "== starter pack"
 kubectl -n "$NS" create secret generic grafana-slack-relay \
@@ -68,14 +85,14 @@ kubectl -n "$NS" create secret generic grafana-slack-relay \
   --from-literal=image-channel=C0000000003 \
   --from-literal=channel-default=C0000000001 \
   --from-literal=channel-oncall=C0000000002
-helm install starter "$ROOT/chart" -n "$NS" \
+helm_install starter "$ROOT/chart" -n "$NS" \
   -f "$ROOT/profiles/b-kps-separate-grafana/values-starter-pack.yaml" \
   --set slackRelay.image.repository="${IMAGE%:*}" --set slackRelay.image.tag="${IMAGE##*:}" \
   --set slackRelay.image.pullPolicy=Never \
   --wait --timeout 5m
 
 echo "== checks"
-python3 "$HERE/check.py" verify "$ROOT/chart/files/alerting"
+"$PYTHON" "$HERE/check.py" verify "$ROOT/chart/files/alerting"
 
 relay_log() { kubectl -n "$NS" logs deploy/starter-slack-relay; }
 wait_for_log() {
