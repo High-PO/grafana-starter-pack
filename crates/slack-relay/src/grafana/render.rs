@@ -45,7 +45,17 @@ impl std::fmt::Debug for RenderCall<'_> {
     }
 }
 
-/// Renders one panel. The answer must be `200 image/png` with a PNG of exactly the requested size.
+/// Largest PNG edge accepted from the renderer (guards against decompression bombs downstream).
+const MAX_EDGE: u32 = 8192;
+
+/// The renderer may enlarge a request (image renderer v5 never renders below 1000x500) but never
+/// shrinks it, so a valid answer is at least the requested size and at most `MAX_EDGE` per side.
+fn size_ok(actual: (u32, u32), requested: (u32, u32)) -> bool {
+    let (w, h) = actual;
+    (requested.0..=MAX_EDGE).contains(&w) && (requested.1..=MAX_EDGE).contains(&h)
+}
+
+/// Renders one panel. The answer must be `200 image/png` with a PNG whose size passes [`size_ok`].
 pub(crate) async fn render(call: &RenderCall<'_>, panel: &PanelRef) -> Result<Bytes, UpstreamError> {
     let url = render_url(call.base, panel, call.settings)?;
     let auth = call
@@ -69,7 +79,8 @@ pub(crate) async fn render(call: &RenderCall<'_>, panel: &PanelRef) -> Result<By
     if reply.media_type().as_deref() != Some("image/png") {
         return Err(UpstreamError::Unexpected("grafana_render_content_type"));
     }
-    if png::dimensions(&reply.body) != Some((call.settings.width, call.settings.height)) {
+    let requested = (call.settings.width, call.settings.height);
+    if !png::dimensions(&reply.body).is_some_and(|actual| size_ok(actual, requested)) {
         return Err(UpstreamError::Unexpected("grafana_render_not_expected_png"));
     }
     Ok(reply.body)
@@ -84,13 +95,22 @@ mod tests {
     use crate::config::testing;
 
     #[test]
+    fn size_rules() {
+        assert!(size_ok((1000, 500), (1000, 500)));
+        assert!(size_ok((1000, 500), (800, 400)));
+        assert!(!size_ok((999, 500), (1000, 500)));
+        assert!(!size_ok((1000, 8193), (1000, 500)));
+        assert!(!size_ok((0, 0), (200, 100)));
+    }
+
+    #[test]
     fn url_is_escaped_and_complete() {
         let cfg = testing::config();
         let panel = crate::panel::parse_panel_url("https://x/d/alert-snapshots?viewPanel=7").unwrap();
         let url = render_url(&cfg.grafana_url, &panel, &cfg.render).unwrap();
         assert_eq!(
             url.as_str(),
-            "http://127.0.0.1:1/render/d-solo/alert-snapshots/_?orgId=1&panelId=7&width=1000&height=450&from=now-3h&to=now&tz=UTC&theme=dark"
+            "http://127.0.0.1:1/render/d-solo/alert-snapshots/_?orgId=1&panelId=7&width=1000&height=500&from=now-3h&to=now&tz=UTC&theme=dark"
         );
     }
 }

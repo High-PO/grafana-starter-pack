@@ -70,3 +70,45 @@ jobs:
             -n monitoring -f profiles/b-kps-separate-grafana/values-grafana.yaml > /dev/null
           helm template grafana oci://ghcr.io/grafana-community/helm-charts/grafana --version 14.7.1 \
             -n monitoring -f profiles/c-standalone-grafana/values-grafana.yaml > /dev/null
+
+  # Full install on a real cluster (GitHub runners use cgroup v2): profile B + the starter pack,
+  # relay built from this commit, Calico so NetworkPolicies are enforced. See ci/e2e/run.sh.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        node:
+          - kindest/node:v1.34.11@sha256:44e222ee2132dab25ff87301682f89eb82c7880ea3a1bf543bfe9708fd08d67d
+          - kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the relay image from this commit
+        run: docker build -f crates/slack-relay/Dockerfile -t slack-relay:e2e .
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          cluster_name: e2e
+          node_image: ${{ matrix.node }}
+          config: ci/e2e/kind-config.yaml
+          # Nodes stay NotReady until Calico is installed below.
+          wait: 0s
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+      - name: Calico (enforces NetworkPolicies; kind's default CNI does not on every host)
+        run: |
+          kubectl apply -f https://raw.githubusercontent.com/projectcalico/calico/d95e175f6be5a0e8ed29645ac8faedf08bd800e7/manifests/calico.yaml
+          kubectl -n kube-system rollout status daemonset/calico-node --timeout=10m
+          kubectl wait --for=condition=Ready node --all --timeout=10m
+      - name: Load the relay image
+        run: kind load docker-image slack-relay:e2e --name e2e
+      - name: End-to-end test
+        run: ci/e2e/run.sh slack-relay:e2e
+      - name: Diagnostics
+        if: failure()
+        run: |
+          kubectl get pods -A -o wide || true
+          kubectl -n monitoring get events --sort-by=.lastTimestamp | tail -40 || true
+          kubectl -n monitoring logs deploy/starter-slack-relay --tail=50 || true
+          kubectl -n monitoring logs deploy/grafana -c grafana --tail=50 || true

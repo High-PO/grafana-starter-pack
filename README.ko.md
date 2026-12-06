@@ -73,6 +73,17 @@ helm upgrade --install starter ./chart -n monitoring \
   -f profiles/b-kps-separate-grafana/values-starter-pack.yaml
 ```
 
+## 호환성
+
+| | |
+|---|---|
+| Kubernetes | 1.25 이상 (CI에서 1.34·1.37로 실제 설치 검증) |
+| cgroup | v2, v1 모두 지원. v1 노드는 Kubernetes 1.34 이하이거나 kubelet `failCgroupV1: false`가 필요합니다. 1.35부터 kubelet 자체가 v1 노드에서 기본으로 기동을 거부하기 때문이고, 스타터팩 구성 요소는 cgroup을 읽지 않습니다 |
+| CPU | amd64, arm64 |
+| Grafana | 13.x (webhook 서명은 12 이상 필요) |
+
+자세한 내용은 [docs/compatibility.md](docs/compatibility.md)에 있습니다.
+
 ## 폴더 구성
 
 | 경로 | 내용 |
@@ -82,7 +93,7 @@ helm upgrade --install starter ./chart -n monitoring \
 | [`crates/alerting/`](crates/alerting) | 룰·contact point·정책·템플릿 생성기 (Rust) |
 | [`crates/slack-relay/`](crates/slack-relay) | Slack 중계 서비스 (Rust, HTTP/1.1, 포스트 양자 키 교환 rustls, 7MB distroless 이미지) |
 | [`examples/secrets.example.yaml`](examples/secrets.example.yaml) | 필요한 Secret과 키 전체 (자리 표시 값) |
-| [`docs/`](docs) | [프로필](docs/profiles.md) · [기업용 설정](docs/enterprise.md) · [알림 코드](docs/alerting.md) · [Slack 중계](docs/slack-relay.md) · [보안 설계](docs/security.md) |
+| [`docs/`](docs) | [프로필](docs/profiles.md) · [기업용 설정](docs/enterprise.md) · [알림 코드](docs/alerting.md) · [Slack 중계](docs/slack-relay.md) · [보안 설계](docs/security.md) · [호환성](docs/compatibility.md) |
 
 ## 기업용 설정 요약
 

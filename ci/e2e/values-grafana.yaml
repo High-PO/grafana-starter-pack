@@ -1,0 +1,11 @@
+# e2e overrides for profiles/b-kps-separate-grafana/values-grafana.yaml:
+# in-cluster PostgreSQL without TLS, no ingress controller, smaller requests.
+grafana.ini:
+  database:
+    host: postgres.monitoring.svc:5432
+    ssl_mode: disable
+  server:
+    root_url: http://localhost:3000
+ingress:
+  enabled: false
+resources: {requests: {cpu: 100m, memory: 256Mi}, limits: {memory: 1Gi}}

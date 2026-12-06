@@ -60,6 +60,17 @@ helm upgrade --install starter ./chart -n monitoring \
   -f profiles/b-kps-separate-grafana/values-starter-pack.yaml
 ```
 
+## Compatibility
+
+| | |
+|---|---|
+| Kubernetes | 1.25+ (CI e2e on 1.34 and 1.37) |
+| cgroup | v2 and v1 (v1 needs Kubernetes ≤ 1.34 or kubelet `failCgroupV1: false`; the starter-pack components themselves do not read cgroups) |
+| CPU | amd64, arm64 |
+| Grafana | 13.x (webhook signing needs 12+) |
+
+Details: [docs/compatibility.md](docs/compatibility.md).
+
 ## Repository layout
 
 | Path | |
@@ -69,7 +80,7 @@ helm upgrade --install starter ./chart -n monitoring \
 | [`crates/alerting/`](crates/alerting) | Rust generator for rules, contact points, policy and templates |
 | [`crates/slack-relay/`](crates/slack-relay) | the relay (Rust, HTTP/1.1, rustls with post-quantum key exchange, 7 MB distroless image) |
 | [`examples/secrets.example.yaml`](examples/secrets.example.yaml) | every Secret and key the profiles expect (placeholders) |
-| [`docs/`](docs) | [profiles](docs/profiles.md) · [enterprise baseline](docs/enterprise.md) · [alerting as code](docs/alerting.md) · [Slack relay](docs/slack-relay.md) · [security design](docs/security.md) |
+| [`docs/`](docs) | [profiles](docs/profiles.md) · [enterprise baseline](docs/enterprise.md) · [alerting as code](docs/alerting.md) · [Slack relay](docs/slack-relay.md) · [security design](docs/security.md) · [compatibility](docs/compatibility.md) |
 
 ## What "enterprise" means here
 

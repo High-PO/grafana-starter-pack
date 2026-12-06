@@ -1,0 +1,27 @@
+# Test database for the e2e run only (no persistence, no TLS).
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: postgres, namespace: monitoring}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: postgres}}
+  template:
+    metadata: {labels: {app: postgres}}
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:17-alpine
+          env:
+            - {name: POSTGRES_DB, value: grafana}
+            - {name: POSTGRES_USER, value: grafana}
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: postgres, key: password}}
+          ports: [{containerPort: 5432}]
+          readinessProbe: {exec: {command: ["pg_isready", "-U", "grafana"]}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: postgres, namespace: monitoring}
+spec:
+  selector: {app: postgres}
+  ports: [{port: 5432}]

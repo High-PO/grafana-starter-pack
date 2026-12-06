@@ -19,7 +19,7 @@ Grafana ─signed webhook─▶ slack-relay ─/render/d-solo─▶ Grafana + im
 3. The panel behind each alert's `panelURL` (from the rule's `__dashboardUid__` / `__panelId__`
    annotations) is rendered with a Viewer service account token, at most once per panel and
    `RELAY_MAX_IMAGES` per message. Only dashboards in `RELAY_RENDER_DASHBOARDS` are rendered, and
-   the answer must be a PNG of exactly the requested size.
+   the answer must be a PNG at least the requested size and at most 8192×8192.
 4. The PNG is uploaded to Slack and shared to the **image channel**; the alert is posted as one
    top-level message whose colored box contains the graph.
 5. If a graph cannot be rendered or uploaded, the alert goes out without it (`RELAY_ON_RENDER_FAILURE`).
@@ -71,7 +71,7 @@ mute it. Do not delete messages there: deleting a graph also breaks it in the al
      --from-literal=channel-oncall='C0...'
    ```
 
-   The chart mounts the tokens and the key as read-only files (mode 0400); they are never
+   The chart mounts the tokens and the key as read-only files (mode 0440, group = the relay's GID); they are never
    environment variables of the relay.
 
 6. **Image.** `ghcr.io/high-po/grafana-starter-pack/slack-relay:<chart appVersion>` is built by
@@ -79,7 +79,7 @@ mute it. Do not delete messages there: deleting a graph also breaks it in the al
    provenance attached). To build your own:
 
    ```bash
-   docker build -f crates/slack-relay/Dockerfile -t registry.example.com/slack-relay:0.4.0 .
+   docker build -f crates/slack-relay/Dockerfile -t registry.example.com/slack-relay:0.4.1 .
    ```
 
 7. **Install** the add-on chart (`profiles/*/values-starter-pack.yaml`). `grafana.url` must be the
@@ -114,7 +114,7 @@ and as a file, or any command-line argument. The chart sets the first block; oth
 | `RELAY_LISTEN_ADDR` | `0.0.0.0:8080` | `ip:port` |
 | `RELAY_RENDER_TZ` | `UTC` | IANA zone |
 | `RELAY_RENDER_FROM` | `now-3h` | `now-<1-4 digits><m\|h\|d>` |
-| `RELAY_RENDER_WIDTH` / `_HEIGHT` | 1000 / 450 | 200-3000 / 100-2000 |
+| `RELAY_RENDER_WIDTH` / `_HEIGHT` | 1000 / 500 | 200-3000 / 100-2000 (image renderer v5 never renders below 1000×500; smaller requests come back at that size) |
 | `RELAY_RENDER_THEME` | `dark` | `dark`, `light` |
 | `RELAY_RENDER_DASHBOARDS` | `alert-snapshots` | 1-16 comma-separated dashboard uids that may be rendered |
 | `RELAY_MAX_IMAGES` | 4 | 0-10 per message |

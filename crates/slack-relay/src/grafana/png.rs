@@ -1,5 +1,5 @@
-//! Just enough PNG parsing to prove the bytes are a PNG of the requested size: the 8-byte
-//! signature followed by an IHDR chunk whose width and height match.
+//! Just enough PNG parsing to prove the bytes are a PNG and read its size: the 8-byte signature
+//! followed by an IHDR chunk.
 
 const SIGNATURE: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
 
@@ -35,7 +35,7 @@ mod tests {
 
     #[test]
     fn reads_ihdr() {
-        assert_eq!(dimensions(&fake(1000, 450)), Some((1000, 450)));
+        assert_eq!(dimensions(&fake(1000, 500)), Some((1000, 500)));
         assert_eq!(dimensions(b"\x89PNG"), None);
         assert_eq!(dimensions(b"GIF89a.................."), None);
         let mut wrong = fake(1, 1);

@@ -66,7 +66,7 @@ has one intended path, everything else is an error, and new advisories in depend
 | Following a redirect to an attacker (token forwarding) | redirects are never followed (hyper client without redirect support) |
 | Proxy environment variables | ignored: no proxy support is compiled in |
 | Upload URL from Slack's answer pointing elsewhere | must be `https://files.slack.com/...`, no credentials, no port, no fragment; the upload request carries no token |
-| Oversized or wrong answers | every response is read through a size limit; Grafana renders must be `200 image/png` with a PNG IHDR of exactly the requested size; Slack answers must be `200 application/json` with `ok: true` |
+| Oversized or wrong answers | every response is read through a size limit; Grafana renders must be `200 image/png` with a PNG IHDR at least the requested size and at most 8192×8192 per side (the renderer enlarges small requests, never shrinks them); Slack answers must be `200 application/json` with `ok: true` |
 | Arbitrary Slack API calls | three fixed methods only |
 | Slack error strings in logs | reduced to `[a-z_]{1,64}` or `unrecognized_error` |
 | Weak TLS | rustls (memory-safe TLS), TLS 1.2/1.3 only, aws-lc-rs provider with **X25519MLKEM768** post-quantum hybrid key exchange preferred, bundled Mozilla roots; no OpenSSL |
@@ -80,7 +80,7 @@ has one intended path, everything else is an error, and new advisories in depend
 
 ## Secrets
 
-- Read from files mounted read-only with mode 0400 (`RELAY_*_FILE`); inline variables are supported
+- Read from files mounted read-only with mode 0440, group-owned by the relay's non-root GID (`RELAY_*_FILE`); inline variables are supported
   for local runs but not used by the chart. Setting both is an error.
 - Format-checked on load (`xoxb-`, `glsa_`, HMAC length and charset), so a wrong secret fails at start-up.
 - Kept in `Zeroizing` buffers (wiped on drop), printed as `[redacted]`, sent with HTTP headers marked

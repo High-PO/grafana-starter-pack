@@ -72,13 +72,15 @@ spec:
         runAsNonRoot: true
         runAsUser: 65532
         runAsGroup: 65532
+        # Secret files are group-owned by this GID (mode 0440), so only the relay can read them.
+        fsGroup: 65532
         seccompProfile:
           type: RuntimeDefault
       volumes:
         - name: credentials
           secret:
             secretName: {{ .existingSecret }}
-            defaultMode: 0400
+            defaultMode: 0440
             items:
               - { key: slack-bot-token, path: slack-bot-token }
               - { key: grafana-token, path: grafana-token }

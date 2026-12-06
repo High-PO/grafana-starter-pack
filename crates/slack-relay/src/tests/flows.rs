@@ -138,7 +138,7 @@ fn sent_message(env: &Env) -> Value {
 
 #[tokio::test]
 async fn firing_alert_with_graph_in_one_message() {
-    let env = setup(fake_png(1000, 450), true, None).await;
+    let env = setup(fake_png(1000, 500), true, None).await;
     let status = post(
         &env,
         "/send/default",
@@ -151,7 +151,7 @@ async fn firing_alert_with_graph_in_one_message() {
 
     let renders: Vec<_> = env.grafana.calls("/render/d-solo/alert-snapshots/_");
     assert_eq!(renders.len(), 1, "two alerts on one panel render once");
-    assert!(renders[0].query.contains("panelId=7&width=1000&height=450"));
+    assert!(renders[0].query.contains("panelId=7&width=1000&height=500"));
 
     let complete = env.slack.calls("/api/files.completeUploadExternal");
     let body: Value = serde_json::from_slice(&complete[0].body).unwrap();
@@ -196,7 +196,7 @@ async fn firing_alert_with_graph_in_one_message() {
 
 #[tokio::test]
 async fn resolved_without_panel_sends_text_only() {
-    let env = setup(fake_png(1000, 450), false, None).await;
+    let env = setup(fake_png(1000, 500), false, None).await;
     assert_eq!(
         post(
             &env,
@@ -214,7 +214,7 @@ async fn resolved_without_panel_sends_text_only() {
 
 #[tokio::test]
 async fn unsigned_tampered_stale_and_replayed_requests_are_rejected() {
-    let env = setup(fake_png(1000, 450), false, None).await;
+    let env = setup(fake_png(1000, 500), false, None).await;
     let body = payload("firing", false);
     assert_eq!(
         post(
@@ -255,7 +255,7 @@ async fn unsigned_tampered_stale_and_replayed_requests_are_rejected() {
 
 #[tokio::test]
 async fn unknown_channel_after_authentication() {
-    let env = setup(fake_png(1000, 450), false, None).await;
+    let env = setup(fake_png(1000, 500), false, None).await;
     assert_eq!(
         post(
             &env,
@@ -295,8 +295,43 @@ async fn wrong_png_size_skips_the_graph() {
 }
 
 #[tokio::test]
+async fn renderer_minimum_size_is_accepted() {
+    // Grafana image renderer v5 scales requests below 1000x500 up; a larger PNG is fine.
+    let env = setup(fake_png(1500, 700), false, None).await;
+    assert_eq!(
+        post(
+            &env,
+            "/send/default",
+            payload("firing", true),
+            NOW,
+            testing::HMAC.as_bytes()
+        )
+        .await,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(env.slack.calls("/upload").len(), 1);
+}
+
+#[tokio::test]
+async fn absurd_png_size_skips_the_graph() {
+    let env = setup(fake_png(100_000, 100_000), false, None).await;
+    assert_eq!(
+        post(
+            &env,
+            "/send/default",
+            payload("firing", true),
+            NOW,
+            testing::HMAC.as_bytes()
+        )
+        .await,
+        StatusCode::NO_CONTENT
+    );
+    assert!(env.slack.calls("/upload").is_empty());
+}
+
+#[tokio::test]
 async fn foreign_upload_url_is_never_contacted() {
-    let env = setup(fake_png(1000, 450), false, Some("http://169.254.169.254/upload")).await;
+    let env = setup(fake_png(1000, 500), false, Some("http://169.254.169.254/upload")).await;
     assert_eq!(
         post(
             &env,
@@ -314,7 +349,7 @@ async fn foreign_upload_url_is_never_contacted() {
 
 #[tokio::test]
 async fn health_and_strict_routing() {
-    let env = setup(fake_png(1000, 450), false, None).await;
+    let env = setup(fake_png(1000, 500), false, None).await;
     let get = |path: &str| {
         Request::builder()
             .method(Method::GET)

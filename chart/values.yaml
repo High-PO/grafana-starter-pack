@@ -64,7 +64,8 @@ slackRelay:
     timezone: UTC
     from: now-3h
     width: 1000
-    height: 450
+    # Grafana image renderer v5 never renders smaller than 1000x500 (it scales smaller requests up).
+    height: 500
     theme: dark
   maxImages: 4
   # Any other RELAY_* setting (docs/slack-relay.md#configuration), e.g.

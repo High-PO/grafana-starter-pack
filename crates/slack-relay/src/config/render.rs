@@ -119,7 +119,7 @@ impl RenderSettings {
                 "RELAY_RENDER_WIDTH",
             )?,
             height: small(
-                read::bounded(env, "RELAY_RENDER_HEIGHT", 450, 100, 2000)?,
+                read::bounded(env, "RELAY_RENDER_HEIGHT", 500, 100, 2000)?,
                 "RELAY_RENDER_HEIGHT",
             )?,
             theme: read::choice(env, "RELAY_RENDER_THEME", Theme::Dark, Theme::parse)?,
