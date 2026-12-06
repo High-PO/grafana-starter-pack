@@ -1,0 +1,80 @@
+[workspace]
+resolver = "3"
+members = ["crates/alerting", "crates/slack-relay"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+repository = "https://github.com/High-PO/grafana-starter-pack"
+publish = false
+
+[workspace.dependencies]
+# Every TLS / HTTP feature is opted into explicitly: HTTP/1.1 only (no h2: rapid reset,
+# CONTINUATION flood), rustls with the aws-lc-rs provider and post-quantum hybrid key exchange
+# preferred (no OpenSSL), bundled Mozilla roots (no system trust store surprises), no proxy
+# support, no redirects. aws-lc-rs is also the only crypto library (HMAC).
+bytes = "1.12.2"
+http = "1.6.0"
+http-body-util = "0.1.5"
+hyper = { version = "1.13.0", default-features = false, features = ["http1", "server", "client"] }
+hyper-util = { version = "0.1.21", default-features = false, features = ["tokio", "client-legacy", "http1"] }
+hyper-rustls = { version = "0.27.10", default-features = false, features = ["http1", "tls12", "aws-lc-rs", "webpki-tokio"] }
+rustls = { version = "0.23.48", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }
+aws-lc-rs = "1.19.0"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+tokio = { version = "1.54.1", default-features = false, features = ["rt-multi-thread", "net", "time", "macros", "signal", "sync"] }
+url = "2.5.9"
+webpki-roots = "1.0.12"
+zeroize = { version = "1.9.2", features = ["std"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+unreachable_pub = "warn"
+unused_must_use = "deny"
+rust_2018_idioms = { level = "deny", priority = -1 }
+
+[workspace.lints.clippy]
+# No hidden panics: every failure is a typed error.
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+unreachable = "deny"
+indexing_slicing = "deny"
+string_slice = "deny"
+# No silent integer wrap / truncation.
+arithmetic_side_effects = "deny"
+as_conversions = "deny"
+cast_possible_truncation = "deny"
+cast_sign_loss = "deny"
+cast_possible_wrap = "deny"
+# No ambient side channels.
+exit = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+dbg_macro = "deny"
+mem_forget = "deny"
+float_cmp = "deny"
+large_futures = "deny"
+await_holding_lock = "deny"
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+
+[profile.release]
+# A panic is a bug: stop the process instead of unwinding through half-finished work.
+panic = "abort"
+# Keep integer overflow checks in release builds.
+overflow-checks = true
+lto = true
+codegen-units = 1
+strip = true
+debug = false
+incremental = false
+
+[profile.dev]
+overflow-checks = true

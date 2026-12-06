@@ -1,0 +1,12 @@
+grafana-starter-pack {{ .Chart.Version }} installed in {{ .Release.Namespace }}.
+{{- if .Values.alerting.enabled }}
+
+Alerting: {{ len (.Files.Glob "files/alerting/*.json") }} provisioning files → ConfigMaps labelled {{ .Values.grafana.sidecar.alertsLabel }}={{ .Values.grafana.sidecar.alertsLabelValue | quote }}.
+  Grafana must run the alerts sidecar in this namespace (sidecar.alerts.enabled=true).
+  Contact points post to {{ include "gsp.webhookBaseURL" . }}<channel>
+{{- end }}
+{{- if .Values.slackRelay.enabled }}
+
+Slack relay: {{ include "gsp.relay.name" . }} (reads Secret {{ .Values.slackRelay.existingSecret }}).
+  kubectl -n {{ .Release.Namespace }} logs deploy/{{ include "gsp.relay.name" . }}
+{{- end }}

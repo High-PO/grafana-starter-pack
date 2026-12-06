@@ -1,0 +1,463 @@
+{
+  "apiVersion": 1,
+  "groups": [
+    {
+      "orgId": 1,
+      "name": "kubernetes",
+      "folder": "Platform Alerts",
+      "interval": "60s",
+      "rules": [
+        {
+          "uid": "platform-pod-crashlooping",
+          "title": "PodCrashLooping",
+          "condition": "B",
+          "data": [
+            {
+              "refId": "A",
+              "datasourceUid": "prometheus",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "model": {
+                "expr": "max by (namespace, pod, container) (kube_pod_container_status_waiting_reason{reason=\"CrashLoopBackOff\"})",
+                "instant": true,
+                "range": false,
+                "refId": "A"
+              }
+            },
+            {
+              "refId": "B",
+              "datasourceUid": "__expr__",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "model": {
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "params": [
+                        0.0
+                      ],
+                      "type": "gt"
+                    }
+                  }
+                ],
+                "expression": "A",
+                "refId": "B",
+                "type": "threshold"
+              }
+            }
+          ],
+          "noDataState": "OK",
+          "execErrState": "Error",
+          "for": "10m",
+          "labels": {
+            "severity": "warning"
+          },
+          "annotations": {
+            "__dashboardUid__": "alert-snapshots",
+            "__panelId__": "443063",
+            "summary": "{{ .Labels.namespace }}/{{ .Labels.pod }} ({{ .Labels.container }}) is in CrashLoopBackOff"
+          },
+          "isPaused": false
+        },
+        {
+          "uid": "platform-pod-not-ready",
+          "title": "PodNotReady",
+          "condition": "B",
+          "data": [
+            {
+              "refId": "A",
+              "datasourceUid": "prometheus",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "model": {
+                "expr": "sum by (namespace, pod) (\n  max by (namespace, pod) (kube_pod_status_phase{phase=~\"Pending|Unknown|Failed\"})\n  * on (namespace, pod) group_left ()\n  topk by (namespace, pod) (1, max by (namespace, pod) (kube_pod_owner{owner_kind!=\"Job\"}))\n)",
+                "instant": true,
+                "range": false,
+                "refId": "A"
+              }
+            },
+            {
+              "refId": "B",
+              "datasourceUid": "__expr__",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "model": {
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "params": [
+                        0.0
+                      ],
+                      "type": "gt"
+                    }
+                  }
+                ],
+                "expression": "A",
+                "refId": "B",
+                "type": "threshold"
+              }
+            }
+          ],
+          "noDataState": "OK",
+          "execErrState": "Error",
+          "for": "15m",
+          "labels": {
+            "severity": "warning"
+          },
+          "annotations": {
+            "__dashboardUid__": "alert-snapshots",
+            "__panelId__": "665846",
+            "summary": "{{ .Labels.namespace }}/{{ .Labels.pod }} has not been ready for 15m"
+          },
+          "isPaused": false
+        },
+        {
+          "uid": "platform-deployment-replicas",
+          "title": "DeploymentReplicasMismatch",
+          "condition": "B",
+          "data": [
+            {
+              "refId": "A",
+              "datasourceUid": "prometheus",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "model": {
+                "expr": "kube_deployment_spec_replicas - kube_deployment_status_replicas_available",
+                "instant": true,
+                "range": false,
+                "refId": "A"
+              }
+            },
+            {
+              "refId": "B",
+              "datasourceUid": "__expr__",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "model": {
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "params": [
+                        0.0
+                      ],
+                      "type": "gt"
+                    }
+                  }
+                ],
+                "expression": "A",
+                "refId": "B",
+                "type": "threshold"
+              }
+            }
+          ],
+          "noDataState": "OK",
+          "execErrState": "Error",
+          "for": "15m",
+          "labels": {
+            "severity": "warning"
+          },
+          "annotations": {
+            "__dashboardUid__": "alert-snapshots",
+            "__panelId__": "405434",
+            "summary": "Deployment {{ .Labels.namespace }}/{{ .Labels.deployment }} is missing available replicas"
+          },
+          "isPaused": false
+        },
+        {
+          "uid": "platform-statefulset-replicas",
+          "title": "StatefulSetReplicasMismatch",
+          "condition": "B",
+          "data": [
+            {
+              "refId": "A",
+              "datasourceUid": "prometheus",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "model": {
+                "expr": "kube_statefulset_replicas - kube_statefulset_status_replicas_ready",
+                "instant": true,
+                "range": false,
+                "refId": "A"
+              }
+            },
+            {
+              "refId": "B",
+              "datasourceUid": "__expr__",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "model": {
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "params": [
+                        0.0
+                      ],
+                      "type": "gt"
+                    }
+                  }
+                ],
+                "expression": "A",
+                "refId": "B",
+                "type": "threshold"
+              }
+            }
+          ],
+          "noDataState": "OK",
+          "execErrState": "Error",
+          "for": "15m",
+          "labels": {
+            "severity": "warning"
+          },
+          "annotations": {
+            "__dashboardUid__": "alert-snapshots",
+            "__panelId__": "439158",
+            "summary": "StatefulSet {{ .Labels.namespace }}/{{ .Labels.statefulset }} is missing ready replicas"
+          },
+          "isPaused": false
+        },
+        {
+          "uid": "platform-daemonset-unavailable",
+          "title": "DaemonSetUnavailable",
+          "condition": "B",
+          "data": [
+            {
+              "refId": "A",
+              "datasourceUid": "prometheus",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "model": {
+                "expr": "kube_daemonset_status_desired_number_scheduled - kube_daemonset_status_number_available",
+                "instant": true,
+                "range": false,
+                "refId": "A"
+              }
+            },
+            {
+              "refId": "B",
+              "datasourceUid": "__expr__",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "model": {
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "params": [
+                        0.0
+                      ],
+                      "type": "gt"
+                    }
+                  }
+                ],
+                "expression": "A",
+                "refId": "B",
+                "type": "threshold"
+              }
+            }
+          ],
+          "noDataState": "OK",
+          "execErrState": "Error",
+          "for": "15m",
+          "labels": {
+            "severity": "warning"
+          },
+          "annotations": {
+            "__dashboardUid__": "alert-snapshots",
+            "__panelId__": "10954",
+            "summary": "DaemonSet {{ .Labels.namespace }}/{{ .Labels.daemonset }} is not running on every node"
+          },
+          "isPaused": false
+        },
+        {
+          "uid": "platform-container-oomkilled",
+          "title": "ContainerOOMKilled",
+          "condition": "B",
+          "data": [
+            {
+              "refId": "A",
+              "datasourceUid": "prometheus",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "model": {
+                "expr": "sum by (namespace, pod, container) (\n  increase(kube_pod_container_status_restarts_total[15m]) > 0\n  and on (namespace, pod, container)\n  kube_pod_container_status_last_terminated_reason{reason=\"OOMKilled\"} == 1\n)",
+                "instant": true,
+                "range": false,
+                "refId": "A"
+              }
+            },
+            {
+              "refId": "B",
+              "datasourceUid": "__expr__",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "model": {
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "params": [
+                        0.0
+                      ],
+                      "type": "gt"
+                    }
+                  }
+                ],
+                "expression": "A",
+                "refId": "B",
+                "type": "threshold"
+              }
+            }
+          ],
+          "noDataState": "OK",
+          "execErrState": "Error",
+          "for": "0s",
+          "labels": {
+            "severity": "warning"
+          },
+          "annotations": {
+            "__dashboardUid__": "alert-snapshots",
+            "__panelId__": "612589",
+            "description": "The container exceeded its memory limit and was restarted.",
+            "summary": "{{ .Labels.namespace }}/{{ .Labels.pod }} ({{ .Labels.container }}) was OOMKilled"
+          },
+          "isPaused": false
+        },
+        {
+          "uid": "platform-pvc-almost-full",
+          "title": "PersistentVolumeAlmostFull",
+          "condition": "B",
+          "data": [
+            {
+              "refId": "A",
+              "datasourceUid": "prometheus",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "model": {
+                "expr": "max by (namespace, persistentvolumeclaim) (kubelet_volume_stats_used_bytes / kubelet_volume_stats_capacity_bytes)",
+                "instant": true,
+                "range": false,
+                "refId": "A"
+              }
+            },
+            {
+              "refId": "B",
+              "datasourceUid": "__expr__",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "model": {
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "params": [
+                        0.85
+                      ],
+                      "type": "gt"
+                    }
+                  }
+                ],
+                "expression": "A",
+                "refId": "B",
+                "type": "threshold"
+              }
+            }
+          ],
+          "noDataState": "OK",
+          "execErrState": "Error",
+          "for": "15m",
+          "labels": {
+            "severity": "warning"
+          },
+          "annotations": {
+            "__dashboardUid__": "alert-snapshots",
+            "__panelId__": "246163",
+            "summary": "PVC {{ .Labels.namespace }}/{{ .Labels.persistentvolumeclaim }} is {{ humanizePercentage (index .Values \"A\").Value }} full"
+          },
+          "isPaused": false
+        },
+        {
+          "uid": "platform-job-failed",
+          "title": "JobFailed",
+          "condition": "B",
+          "data": [
+            {
+              "refId": "A",
+              "datasourceUid": "prometheus",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "model": {
+                "expr": "max by (namespace, job_name) (kube_job_status_failed)",
+                "instant": true,
+                "range": false,
+                "refId": "A"
+              }
+            },
+            {
+              "refId": "B",
+              "datasourceUid": "__expr__",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "model": {
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "params": [
+                        0.0
+                      ],
+                      "type": "gt"
+                    }
+                  }
+                ],
+                "expression": "A",
+                "refId": "B",
+                "type": "threshold"
+              }
+            }
+          ],
+          "noDataState": "OK",
+          "execErrState": "Error",
+          "for": "0s",
+          "labels": {
+            "severity": "warning"
+          },
+          "annotations": {
+            "__dashboardUid__": "alert-snapshots",
+            "__panelId__": "697033",
+            "description": "For CronJobs this stays firing until the failed Job is removed from the history.",
+            "summary": "Job {{ .Labels.namespace }}/{{ .Labels.job_name }} failed"
+          },
+          "isPaused": false
+        }
+      ]
+    }
+  ]
+}

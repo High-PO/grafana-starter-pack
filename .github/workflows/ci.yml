@@ -1,0 +1,72 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# Every action is pinned to a full commit SHA (a moved tag cannot change what runs here).
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Lint (warnings are errors; see [workspace.lints] in Cargo.toml)
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Test
+        run: cargo test --workspace --locked
+      - name: Generated provisioning files are up to date
+        working-directory: crates/alerting
+        run: |
+          cargo run --locked -q -p starter-alerting
+          git diff --exit-code -- ../../chart/files || (echo "Run 'cargo run -p starter-alerting' in crates/alerting and commit the result" && exit 1)
+      - name: PromQL parses with Prometheus' own parser
+        run: |
+          python3 scripts/check-promql.py chart/files/alerting > "$RUNNER_TEMP/promql-rules.yaml"
+          docker run --rm -v "$RUNNER_TEMP:/w:ro" --entrypoint promtool \
+            prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 \
+            check rules /w/promql-rules.yaml
+
+  supply-chain:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: cargo deny (RUSTSEC advisories, unmaintained/unsound/yanked crates, licenses, sources, bans)
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          command: check all
+
+  chart:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+      - name: Lint and render the add-on chart for every profile
+        run: |
+          helm lint chart --set grafana.url=http://grafana.monitoring
+          for p in profiles/*/; do
+            helm template starter chart -n monitoring -f "$p/values-starter-pack.yaml" > /dev/null
+          done
+      - name: Render the profiles against the upstream charts
+        run: |
+          helm template kps oci://ghcr.io/prometheus-community/charts/kube-prometheus-stack --version 94.5.0 \
+            -n monitoring -f profiles/a-kps-bundled-grafana/values-kube-prometheus-stack.yaml > /dev/null
+          helm template kps oci://ghcr.io/prometheus-community/charts/kube-prometheus-stack --version 94.5.0 \
+            -n monitoring -f profiles/b-kps-separate-grafana/values-kube-prometheus-stack.yaml > /dev/null
+          helm template grafana oci://ghcr.io/grafana-community/helm-charts/grafana --version 14.7.1 \
+            -n monitoring -f profiles/b-kps-separate-grafana/values-grafana.yaml > /dev/null
+          helm template grafana oci://ghcr.io/grafana-community/helm-charts/grafana --version 14.7.1 \
+            -n monitoring -f profiles/c-standalone-grafana/values-grafana.yaml > /dev/null

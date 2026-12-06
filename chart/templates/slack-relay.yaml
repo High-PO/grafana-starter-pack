@@ -1,0 +1,207 @@
+{{- /*
+  slack-relay: receives HMAC-signed Grafana alert webhooks and posts text + rendered graph as one
+  Slack message. Source: ../crates/slack-relay (Rust).
+*/}}
+{{- with .Values.slackRelay }}
+{{- if .enabled }}
+{{- if not $.Values.grafana.url }}
+{{- fail "slackRelay.enabled needs grafana.url (in-cluster Grafana URL, e.g. http://grafana.monitoring)" }}
+{{- end }}
+{{- range $key, $_ := .settings }}
+{{- if not (regexMatch "^RELAY_[A-Z0-9_]+$" $key) }}
+{{- fail (printf "slackRelay.settings: %s is not a RELAY_* variable" $key) }}
+{{- end }}
+{{- if has $key (list "RELAY_GRAFANA_URL" "RELAY_SLACK_BOT_TOKEN" "RELAY_GRAFANA_TOKEN" "RELAY_HMAC_SECRET" "RELAY_SLACK_BOT_TOKEN_FILE" "RELAY_GRAFANA_TOKEN_FILE" "RELAY_HMAC_SECRET_FILE" "RELAY_IMAGE_CHANNEL" "RELAY_LISTEN_ADDR") }}
+{{- fail (printf "slackRelay.settings: %s is managed by the chart" $key) }}
+{{- end }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "gsp.relay.name" $ }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "gsp.labels" $ | nindent 4 }}
+    {{- include "gsp.relay.selectorLabels" $ | nindent 4 }}
+spec:
+  replicas: {{ .replicas }}
+  selector:
+    matchLabels:
+      {{- include "gsp.relay.selectorLabels" $ | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "gsp.relay.selectorLabels" $ | nindent 8 }}
+        {{- with .podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      annotations:
+        # Restart when channel routing changes.
+        checksum/channels: {{ .channels | toJson | sha256sum }}
+        {{- with .podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      automountServiceAccountToken: false
+      # Service links would inject *_SERVICE_HOST variables; the relay rejects unknown RELAY_* ones.
+      enableServiceLinks: false
+      {{- with .imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      {{- with .nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .topologySpreadConstraints }}
+      topologySpreadConstraints:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      volumes:
+        - name: credentials
+          secret:
+            secretName: {{ .existingSecret }}
+            defaultMode: 0400
+            items:
+              - { key: slack-bot-token, path: slack-bot-token }
+              - { key: grafana-token, path: grafana-token }
+              - { key: hmac-secret, path: hmac-secret }
+      containers:
+        - name: relay
+          image: "{{ .image.repository }}:{{ .image.tag | default $.Chart.AppVersion }}"
+          imagePullPolicy: {{ .image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8080
+          volumeMounts:
+            - name: credentials
+              mountPath: /var/run/secrets/slack-relay
+              readOnly: true
+          env:
+            - name: RELAY_LISTEN_ADDR
+              value: "0.0.0.0:8080"
+            - name: RELAY_GRAFANA_URL
+              value: {{ $.Values.grafana.url | quote }}
+            - name: RELAY_GRAFANA_TOKEN_FILE
+              value: /var/run/secrets/slack-relay/grafana-token
+            - name: RELAY_SLACK_BOT_TOKEN_FILE
+              value: /var/run/secrets/slack-relay/slack-bot-token
+            - name: RELAY_HMAC_SECRET_FILE
+              value: /var/run/secrets/slack-relay/hmac-secret
+            - name: RELAY_IMAGE_CHANNEL
+              valueFrom:
+                secretKeyRef: { name: {{ .existingSecret }}, key: image-channel, optional: true }
+            {{- range .channels }}
+            {{- if not (regexMatch "^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$" .) }}
+            {{- fail (printf "slackRelay.channels: %q must be 1-32 of [a-z0-9-]" .) }}
+            {{- end }}
+            - name: {{ printf "RELAY_CHANNEL_%s" (. | upper | replace "-" "_") }}
+              valueFrom:
+                secretKeyRef: { name: {{ $.Values.slackRelay.existingSecret }}, key: {{ printf "channel-%s" . }} }
+            {{- end }}
+            - name: RELAY_RENDER_TZ
+              value: {{ .render.timezone | quote }}
+            - name: RELAY_RENDER_FROM
+              value: {{ .render.from | quote }}
+            - name: RELAY_RENDER_WIDTH
+              value: {{ .render.width | quote }}
+            - name: RELAY_RENDER_HEIGHT
+              value: {{ .render.height | quote }}
+            - name: RELAY_RENDER_THEME
+              value: {{ .render.theme | quote }}
+            - name: RELAY_MAX_IMAGES
+              value: {{ .maxImages | quote }}
+            {{- range $key, $value := .settings }}
+            - name: {{ $key }}
+              value: {{ $value | toString | quote }}
+            {{- end }}
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 30
+          resources:
+            {{- toYaml .resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            privileged: false
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "gsp.relay.name" $ }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "gsp.labels" $ | nindent 4 }}
+spec:
+  selector:
+    {{- include "gsp.relay.selectorLabels" $ | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .service.port }}
+      targetPort: http
+{{- if .networkPolicy.enabled }}
+---
+# Only Grafana may send webhooks to the relay.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "gsp.relay.name" $ }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "gsp.labels" $ | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "gsp.relay.selectorLabels" $ | nindent 6 }}
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- toYaml $.Values.grafana.podLabels | nindent 14 }}
+          {{- with $.Values.grafana.namespace }}
+          namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ . }}
+          {{- end }}
+      ports:
+        - port: 8080
+{{- end }}
+{{- if .podDisruptionBudget.enabled }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "gsp.relay.name" $ }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "gsp.labels" $ | nindent 4 }}
+spec:
+  minAvailable: {{ .podDisruptionBudget.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "gsp.relay.selectorLabels" $ | nindent 6 }}
+{{- end }}
+{{- end }}
+{{- end }}

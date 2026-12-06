@@ -1,0 +1,9 @@
+# real secrets never belong here
+*.secret.yaml
+secrets.yaml
+.env
+# build output
+/slack-relay/relay
+/slack-relay/slack-relay
+*.tgz
+/target/

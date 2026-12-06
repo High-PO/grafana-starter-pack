@@ -1,0 +1,464 @@
+{
+  "apiVersion": 1,
+  "groups": [
+    {
+      "orgId": 1,
+      "name": "node",
+      "folder": "Platform Alerts",
+      "interval": "60s",
+      "rules": [
+        {
+          "uid": "platform-node-exporter-down",
+          "title": "NodeExporterDown",
+          "condition": "B",
+          "data": [
+            {
+              "refId": "A",
+              "datasourceUid": "prometheus",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "model": {
+                "expr": "up{job=\"node-exporter\"}",
+                "instant": true,
+                "range": false,
+                "refId": "A"
+              }
+            },
+            {
+              "refId": "B",
+              "datasourceUid": "__expr__",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "model": {
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "params": [
+                        1.0
+                      ],
+                      "type": "lt"
+                    }
+                  }
+                ],
+                "expression": "A",
+                "refId": "B",
+                "type": "threshold"
+              }
+            }
+          ],
+          "noDataState": "OK",
+          "execErrState": "Error",
+          "for": "5m",
+          "labels": {
+            "severity": "critical"
+          },
+          "annotations": {
+            "__dashboardUid__": "alert-snapshots",
+            "__panelId__": "399453",
+            "description": "The node may be down or unreachable from Prometheus.",
+            "summary": "{{ .Labels.instance }} node-exporter is not responding"
+          },
+          "isPaused": false
+        },
+        {
+          "uid": "platform-node-not-ready",
+          "title": "NodeNotReady",
+          "condition": "B",
+          "data": [
+            {
+              "refId": "A",
+              "datasourceUid": "prometheus",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "model": {
+                "expr": "kube_node_status_condition{condition=\"Ready\", status=\"true\"}",
+                "instant": true,
+                "range": false,
+                "refId": "A"
+              }
+            },
+            {
+              "refId": "B",
+              "datasourceUid": "__expr__",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "model": {
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "params": [
+                        1.0
+                      ],
+                      "type": "lt"
+                    }
+                  }
+                ],
+                "expression": "A",
+                "refId": "B",
+                "type": "threshold"
+              }
+            }
+          ],
+          "noDataState": "OK",
+          "execErrState": "Error",
+          "for": "5m",
+          "labels": {
+            "severity": "critical"
+          },
+          "annotations": {
+            "__dashboardUid__": "alert-snapshots",
+            "__panelId__": "296309",
+            "summary": "Node {{ .Labels.node }} is NotReady"
+          },
+          "isPaused": false
+        },
+        {
+          "uid": "platform-node-pressure",
+          "title": "NodePressure",
+          "condition": "B",
+          "data": [
+            {
+              "refId": "A",
+              "datasourceUid": "prometheus",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "model": {
+                "expr": "max by (node, condition) (kube_node_status_condition{condition=~\"DiskPressure|MemoryPressure|PIDPressure\", status=\"true\"})",
+                "instant": true,
+                "range": false,
+                "refId": "A"
+              }
+            },
+            {
+              "refId": "B",
+              "datasourceUid": "__expr__",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "model": {
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "params": [
+                        0.0
+                      ],
+                      "type": "gt"
+                    }
+                  }
+                ],
+                "expression": "A",
+                "refId": "B",
+                "type": "threshold"
+              }
+            }
+          ],
+          "noDataState": "OK",
+          "execErrState": "Error",
+          "for": "5m",
+          "labels": {
+            "severity": "warning"
+          },
+          "annotations": {
+            "__dashboardUid__": "alert-snapshots",
+            "__panelId__": "828121",
+            "summary": "Node {{ .Labels.node }} has {{ .Labels.condition }}"
+          },
+          "isPaused": false
+        },
+        {
+          "uid": "platform-node-fs-almost-full",
+          "title": "NodeFilesystemAlmostFull",
+          "condition": "B",
+          "data": [
+            {
+              "refId": "A",
+              "datasourceUid": "prometheus",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "model": {
+                "expr": "max by (instance, mountpoint) (1 - node_filesystem_avail_bytes{fstype=~\"ext4|xfs|btrfs|zfs\"} / node_filesystem_size_bytes{fstype=~\"ext4|xfs|btrfs|zfs\"})\n* on (instance) group_left (nodename) node_uname_info",
+                "instant": true,
+                "range": false,
+                "refId": "A"
+              }
+            },
+            {
+              "refId": "B",
+              "datasourceUid": "__expr__",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "model": {
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "params": [
+                        0.85
+                      ],
+                      "type": "gt"
+                    }
+                  }
+                ],
+                "expression": "A",
+                "refId": "B",
+                "type": "threshold"
+              }
+            }
+          ],
+          "noDataState": "OK",
+          "execErrState": "Error",
+          "for": "15m",
+          "labels": {
+            "severity": "warning"
+          },
+          "annotations": {
+            "__dashboardUid__": "alert-snapshots",
+            "__panelId__": "861671",
+            "summary": "{{ .Labels.nodename }} {{ .Labels.mountpoint }} is {{ humanizePercentage (index .Values \"A\").Value }} full"
+          },
+          "isPaused": false
+        },
+        {
+          "uid": "platform-node-fs-full",
+          "title": "NodeFilesystemFull",
+          "condition": "B",
+          "data": [
+            {
+              "refId": "A",
+              "datasourceUid": "prometheus",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "model": {
+                "expr": "max by (instance, mountpoint) (1 - node_filesystem_avail_bytes{fstype=~\"ext4|xfs|btrfs|zfs\"} / node_filesystem_size_bytes{fstype=~\"ext4|xfs|btrfs|zfs\"})\n* on (instance) group_left (nodename) node_uname_info",
+                "instant": true,
+                "range": false,
+                "refId": "A"
+              }
+            },
+            {
+              "refId": "B",
+              "datasourceUid": "__expr__",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "model": {
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "params": [
+                        0.95
+                      ],
+                      "type": "gt"
+                    }
+                  }
+                ],
+                "expression": "A",
+                "refId": "B",
+                "type": "threshold"
+              }
+            }
+          ],
+          "noDataState": "OK",
+          "execErrState": "Error",
+          "for": "5m",
+          "labels": {
+            "severity": "critical"
+          },
+          "annotations": {
+            "__dashboardUid__": "alert-snapshots",
+            "__panelId__": "325118",
+            "description": "Pods on this node will start failing writes. Local PersistentVolumes on the same disk are affected too.",
+            "summary": "{{ .Labels.nodename }} {{ .Labels.mountpoint }} is {{ humanizePercentage (index .Values \"A\").Value }} full"
+          },
+          "isPaused": false
+        },
+        {
+          "uid": "platform-node-fs-filling-up",
+          "title": "NodeFilesystemFillingUp",
+          "condition": "B",
+          "data": [
+            {
+              "refId": "A",
+              "datasourceUid": "prometheus",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "model": {
+                "expr": "min by (instance, mountpoint) (predict_linear(node_filesystem_avail_bytes{fstype=~\"ext4|xfs|btrfs|zfs\"}[6h], 24 * 3600))\n* on (instance) group_left (nodename) node_uname_info",
+                "instant": true,
+                "range": false,
+                "refId": "A"
+              }
+            },
+            {
+              "refId": "B",
+              "datasourceUid": "__expr__",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "model": {
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "params": [
+                        0.0
+                      ],
+                      "type": "lt"
+                    }
+                  }
+                ],
+                "expression": "A",
+                "refId": "B",
+                "type": "threshold"
+              }
+            }
+          ],
+          "noDataState": "OK",
+          "execErrState": "Error",
+          "for": "1h",
+          "labels": {
+            "severity": "critical"
+          },
+          "annotations": {
+            "__dashboardUid__": "alert-snapshots",
+            "__panelId__": "603445",
+            "description": "Linear prediction from the growth rate of the last 6 hours.",
+            "summary": "{{ .Labels.nodename }} {{ .Labels.mountpoint }} is predicted to fill up within 24h"
+          },
+          "isPaused": false
+        },
+        {
+          "uid": "platform-node-memory-high",
+          "title": "NodeMemoryHigh",
+          "condition": "B",
+          "data": [
+            {
+              "refId": "A",
+              "datasourceUid": "prometheus",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "model": {
+                "expr": "1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes\n* on (instance) group_left (nodename) node_uname_info",
+                "instant": true,
+                "range": false,
+                "refId": "A"
+              }
+            },
+            {
+              "refId": "B",
+              "datasourceUid": "__expr__",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "model": {
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "params": [
+                        0.95
+                      ],
+                      "type": "gt"
+                    }
+                  }
+                ],
+                "expression": "A",
+                "refId": "B",
+                "type": "threshold"
+              }
+            }
+          ],
+          "noDataState": "OK",
+          "execErrState": "Error",
+          "for": "15m",
+          "labels": {
+            "severity": "warning"
+          },
+          "annotations": {
+            "__dashboardUid__": "alert-snapshots",
+            "__panelId__": "281435",
+            "summary": "{{ .Labels.nodename }} memory is {{ humanizePercentage (index .Values \"A\").Value }} used"
+          },
+          "isPaused": false
+        },
+        {
+          "uid": "platform-node-cpu-high",
+          "title": "NodeCPUHigh",
+          "condition": "B",
+          "data": [
+            {
+              "refId": "A",
+              "datasourceUid": "prometheus",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "model": {
+                "expr": "1 - avg by (instance) (rate(node_cpu_seconds_total{mode=\"idle\"}[5m]))\n* on (instance) group_left (nodename) node_uname_info",
+                "instant": true,
+                "range": false,
+                "refId": "A"
+              }
+            },
+            {
+              "refId": "B",
+              "datasourceUid": "__expr__",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "model": {
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "params": [
+                        0.9
+                      ],
+                      "type": "gt"
+                    }
+                  }
+                ],
+                "expression": "A",
+                "refId": "B",
+                "type": "threshold"
+              }
+            }
+          ],
+          "noDataState": "OK",
+          "execErrState": "Error",
+          "for": "30m",
+          "labels": {
+            "severity": "warning"
+          },
+          "annotations": {
+            "__dashboardUid__": "alert-snapshots",
+            "__panelId__": "756522",
+            "summary": "{{ .Labels.nodename }} CPU is {{ humanizePercentage (index .Values \"A\").Value }} busy (30m)"
+          },
+          "isPaused": false
+        }
+      ]
+    }
+  ]
+}

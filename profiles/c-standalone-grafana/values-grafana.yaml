@@ -1,0 +1,230 @@
+# Profile C — standalone Grafana against an existing Prometheus-compatible backend
+# (Mimir, Thanos, Cortex, VictoriaMetrics, Amazon Managed Prometheus, a Prometheus elsewhere, ...).
+#   helm upgrade --install grafana oci://ghcr.io/grafana-community/helm-charts/grafana \
+#     --version 14.7.1 -n monitoring --create-namespace -f values-grafana.yaml
+
+# ---------------------------------------------------------------------------
+# Enterprise Grafana baseline (identical in every profile).
+# Secrets are never written here: they come from Kubernetes Secrets (see examples/secrets.example.yaml).
+# The chart refuses to render if a password / client_secret is put into grafana.ini (assertNoLeakedSecrets).
+# ---------------------------------------------------------------------------
+
+# HA: 2+ replicas need a shared SQL database (below). SQLite on a PVC only supports 1 replica.
+replicas: 2
+# Headless Service used by unified alerting to find the other replicas (ha_peers, port 9094).
+headlessService: true
+podDisruptionBudget:
+  minAvailable: 1
+# Spread replicas over nodes. Evaluated as a template by the chart.
+affinity:
+  podAntiAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        podAffinityTerm:
+          topologyKey: kubernetes.io/hostname
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: grafana
+              app.kubernetes.io/instance: "{{ .Release.Name }}"
+# priorityClassName: platform-critical
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    memory: 1Gi
+
+# State lives in the external database, so no PVC (and no initChownData root container).
+persistence:
+  enabled: false
+
+# Do not pull the bats test image on every install.
+testFramework:
+  enabled: false
+
+# Admin credentials from an existing Secret (keys admin-user / admin-password).
+admin:
+  existingSecret: grafana-admin
+
+# Every other secret is injected as GF_* environment variables, which override grafana.ini:
+#   GF_DATABASE_PASSWORD, GF_SECURITY_SECRET_KEY, GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET
+# and SLACK_RELAY_HMAC_SECRET, which Grafana substitutes into the starter-pack contact points
+# to sign every webhook to the Slack relay (same value as hmac-secret in the relay Secret).
+envFromSecrets:
+  - name: grafana-env
+
+# SMTP credentials (keys user / password) when [smtp] is enabled.
+# smtp:
+#   existingSecret: grafana-smtp
+
+grafana.ini:
+  server:
+    root_url: https://grafana.example.com
+    enable_gzip: true
+  database:
+    # PostgreSQL (or MySQL) shared by all replicas. Password: GF_DATABASE_PASSWORD.
+    type: postgres
+    host: grafana-db.example.internal:5432
+    name: grafana
+    user: grafana
+    ssl_mode: require
+    max_open_conn: 50
+    max_idle_conn: 25
+    conn_max_lifetime: 14400
+  security:
+    # secret_key encrypts datasource credentials in the database: GF_SECURITY_SECRET_KEY,
+    # identical on every replica and never rotated without a migration.
+    cookie_secure: true
+    cookie_samesite: lax
+    strict_transport_security: true
+    strict_transport_security_max_age_seconds: 31536000
+    content_security_policy: true
+    x_content_type_options: true
+    x_xss_protection: true
+    disable_gravatar: true
+  users:
+    allow_sign_up: false
+    allow_org_create: false
+    auto_assign_org: true
+    auto_assign_org_role: Viewer
+  auth:
+    # Keep the local login form as break-glass until SSO is verified, then set to true.
+    disable_login_form: false
+    login_maximum_inactive_lifetime_duration: 7d
+    login_maximum_lifetime_duration: 30d
+  auth.anonymous:
+    enabled: false
+  # OIDC single sign-on (Keycloak shown; Okta / Entra ID / Google work the same way).
+  # Client secret: GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET.
+  auth.generic_oauth:
+    enabled: true
+    name: SSO
+    allow_sign_up: true
+    client_id: grafana
+    scopes: openid profile email groups offline_access
+    auth_url: https://sso.example.com/realms/example/protocol/openid-connect/auth
+    token_url: https://sso.example.com/realms/example/protocol/openid-connect/token
+    api_url: https://sso.example.com/realms/example/protocol/openid-connect/userinfo
+    use_pkce: true
+    use_refresh_token: true
+    login_attribute_path: preferred_username
+    email_attribute_path: email
+    name_attribute_path: name
+    # IdP groups → Grafana org roles. Users in neither group get Viewer.
+    role_attribute_path: "contains(groups[*], 'grafana-admins') && 'Admin' || contains(groups[*], 'grafana-editors') && 'Editor' || 'Viewer'"
+    allow_assign_grafana_admin: false
+  analytics:
+    reporting_enabled: false
+    check_for_updates: false
+    check_for_plugin_updates: false
+    feedback_links_enabled: false
+  log:
+    mode: console
+  log.console:
+    format: json
+  unified_alerting:
+    enabled: true
+    # Replicas form one alertmanager cluster, so each notification is sent once.
+    ha_peers: '{{ include "grafana.fullname" . }}-headless:9094'
+    ha_listen_address: "${POD_IP}:9094"
+    ha_advertise_address: "${POD_IP}:9094"
+  unified_alerting.screenshots:
+    # The starter-pack Slack relay renders graphs itself; Grafana's own screenshots stay off.
+    capture: false
+  dataproxy:
+    timeout: 60
+
+ingress:
+  enabled: true
+  ingressClassName: nginx
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+  hosts:
+    - grafana.example.com
+  tls:
+    - secretName: grafana-tls
+      hosts:
+        - grafana.example.com
+# Gateway API instead of Ingress:
+# route:
+#   main:
+#     enabled: true
+#     hostnames: [grafana.example.com]
+#     parentRefs: [{name: main-gateway, namespace: gateway-system}]
+
+# Only the HTTP port is opened by this policy. With replicas > 1 also enable the starter-pack
+# grafanaHA.gossipNetworkPolicy, otherwise the alerting gossip port 9094 is blocked.
+networkPolicy:
+  enabled: true
+  allowExternal: true
+
+# Headless Chromium for rendering panels (Slack relay graphs, PDF/PNG exports).
+imageRenderer:
+  enabled: true
+  replicas: 2
+  image:
+    tag: v5.12.12
+    pullPolicy: IfNotPresent
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 1Gi
+
+sidecar:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+  # Alert rules / contact points / policies from the starter-pack chart (label grafana_alert=1).
+  alerts:
+    enabled: true
+    label: grafana_alert
+    labelValue: "1"
+  dashboards:
+    enabled: true
+    label: grafana_dashboard
+    labelValue: "1"
+    # ConfigMap annotation grafana_folder: <name> puts the dashboard into that folder.
+    folderAnnotation: grafana_folder
+    provider:
+      foldersFromFilesStructure: true
+      allowUiUpdates: false
+
+# Datasources provisioned from values (the datasources sidecar is off in this profile).
+# The starter-pack alert rules query uid "prometheus"; change both together
+# (alerting: go run . -datasource-uid <uid>).
+datasources:
+  datasources.yaml:
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        uid: prometheus
+        type: prometheus
+        access: proxy
+        url: http://mimir-gateway.mimir.svc/prometheus
+        isDefault: true
+        editable: false
+        jsonData:
+          httpMethod: POST
+          timeInterval: 30s
+          # Mimir tenant. For secrets use secureJsonData with $__env{VAR} / $__file{path}.
+          httpHeaderName1: X-Scope-OrgID
+        secureJsonData:
+          httpHeaderValue1: prod
+      # - name: Loki
+      #   uid: loki
+      #   type: loki
+      #   url: http://loki-gateway.loki.svc
+      # - name: Tempo
+      #   uid: tempo
+      #   type: tempo
+      #   url: http://tempo-query-frontend.tempo.svc:3200
+
+# Enable when the Prometheus Operator CRDs exist in the cluster.
+serviceMonitor:
+  enabled: false

@@ -1,0 +1,9 @@
+target/
+.git/
+.github/
+chart/
+docs/
+profiles/
+examples/
+scripts/
+*.md

@@ -1,0 +1,24 @@
+{{- /*
+  "Alert Snapshots" dashboard (one panel per rule). Alert rules point at its panels through the
+  __dashboardUid__ / __panelId__ annotations; the Slack relay renders them.
+*/}}
+{{- if .Values.snapshotDashboard.enabled }}
+{{- range $path, $_ := .Files.Glob "files/dashboards/*.json" }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ printf "%s-dashboard-%s" (include "gsp.fullname" $) (base $path | trimSuffix ".json") | trunc 63 | trimSuffix "-" }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "gsp.labels" $ | nindent 4 }}
+    {{ $.Values.grafana.sidecar.dashboardsLabel }}: {{ $.Values.grafana.sidecar.dashboardsLabelValue | quote }}
+  {{- with $.Values.grafana.sidecar.folderAnnotation }}
+  annotations:
+    {{ . }}: {{ $.Values.snapshotDashboard.folder | quote }}
+  {{- end }}
+data:
+  {{ base $path }}: |-
+    {{- $.Files.Get $path | nindent 4 }}
+{{- end }}
+{{- end }}

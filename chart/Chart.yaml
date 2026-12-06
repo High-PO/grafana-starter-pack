@@ -1,0 +1,11 @@
+apiVersion: v2
+name: grafana-starter-pack
+description: Alerting-as-code, alert snapshot dashboard and a Slack relay that posts alerts with graphs, for any Grafana that runs the k8s-sidecar (grafana-community/grafana or kube-prometheus-stack).
+type: application
+version: 0.2.0
+appVersion: "0.4.0"
+kubeVersion: ">=1.25.0-0"
+keywords: [grafana, alerting, slack, kube-prometheus-stack]
+home: https://github.com/High-PO/grafana-starter-pack
+sources:
+  - https://github.com/High-PO/grafana-starter-pack

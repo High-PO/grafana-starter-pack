@@ -1,0 +1,23 @@
+{{- /*
+  One ConfigMap per generated file in files/alerting. The Grafana alerts sidecar picks them up by
+  label, writes them to /etc/grafana/provisioning/alerting and calls the provisioning reload API.
+  Source: ../crates/alerting (Rust). Regenerate with `cargo run -p starter-alerting`; do not edit the JSON.
+*/}}
+{{- if .Values.alerting.enabled }}
+{{- $url := include "gsp.webhookBaseURL" . }}
+{{- range $path, $_ := .Files.Glob "files/alerting/*.json" }}
+{{- $name := base $path | trimSuffix ".json" }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ printf "%s-alerting-%s" (include "gsp.fullname" $) $name | trunc 63 | trimSuffix "-" }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "gsp.labels" $ | nindent 4 }}
+    {{ $.Values.grafana.sidecar.alertsLabel }}: {{ $.Values.grafana.sidecar.alertsLabelValue | quote }}
+data:
+  {{ base $path }}: |-
+    {{- $.Files.Get $path | replace "__SLACK_RELAY_URL__" $url | nindent 4 }}
+{{- end }}
+{{- end }}

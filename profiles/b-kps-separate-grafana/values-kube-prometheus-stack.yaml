@@ -1,0 +1,127 @@
+# Profile B — kube-prometheus-stack WITHOUT Grafana, plus a separately installed Grafana
+# (values-grafana.yaml). KPS still ships its dashboards and the Prometheus datasource as labelled
+# ConfigMaps, which the separate Grafana's sidecars load. Install both into the same namespace.
+#   helm upgrade --install kps oci://ghcr.io/prometheus-community/charts/kube-prometheus-stack \
+#     --version 94.5.0 -n monitoring --create-namespace -f values-kube-prometheus-stack.yaml
+
+# Stable, short object names (kps-prometheus, kps-operator, ...). Set at first install only:
+# changing it later renames the PVCs.
+fullnameOverride: kps
+
+crds:
+  enabled: true
+  # helm upgrade does not upgrade CRDs. Either enable this job or apply CRDs out of band.
+  # upgradeJob:
+  #   enabled: true
+
+# global:
+#   imageRegistry: registry.example.com   # mirror for air-gapped clusters
+#   imagePullSecrets: [registry-credentials]
+
+# Grafana Unified Alerting is the single alerting brain (rules from the starter-pack chart).
+# Alertmanager is not needed, and the default PrometheusRules keep only their RECORDING groups,
+# because the bundled dashboards depend on them. Do NOT set defaultRules.create=false.
+alertmanager:
+  enabled: false
+
+defaultRules:
+  create: true
+  rules:
+    # alerting-only groups → off
+    alertmanager: false
+    configReloaders: false
+    etcd: false
+    general: false
+    kubeApiserverSlos: false
+    kubeControllerManager: false
+    kubeProxy: false
+    kubeSchedulerAlerting: false
+    kubeStateMetrics: false
+    kubernetesApps: false
+    kubernetesResources: false
+    kubernetesStorage: false
+    kubernetesSystem: false
+    network: false
+    nodeExporterAlerting: false
+    prometheus: false
+    prometheusOperator: false
+    # recording groups (k8sContainer*, k8sPodOwner, kubeApiserver*, kubelet, node, nodeExporterRecording,
+    # kubePrometheus*, kubeSchedulerRecording, windows) stay on.
+
+prometheus:
+  prometheusSpec:
+    # 1 replica + remote_write to Mimir/Thanos for long-term HA storage. 2 replicas without a
+    # deduplicating backend show every series twice in Grafana.
+    replicas: 1
+    retention: 15d
+    # Keep below the volume size, or Prometheus cannot start on a full disk.
+    retentionSize: 45GB
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          # storageClassName: gp3
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 50Gi
+    # Identifies this cluster in Mimir / multi-cluster dashboards.
+    externalLabels:
+      cluster: prod-cluster-1
+    resources:
+      requests:
+        cpu: 500m
+        memory: 2Gi
+      limits:
+        memory: 4Gi
+    # By default only objects labelled release=<this release> are picked up, so application teams'
+    # ServiceMonitors are silently ignored. Select everything instead.
+    ruleSelectorNilUsesHelmValues: false
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    probeSelectorNilUsesHelmValues: false
+    scrapeConfigSelectorNilUsesHelmValues: false
+    # remoteWrite:
+    #   - url: https://mimir.example.com/api/v1/push
+    #     headers:
+    #       X-Scope-OrgID: prod
+    # priorityClassName: platform-critical
+
+prometheusOperator:
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+
+# Managed control planes (EKS / GKE / AKS) cannot be scraped: set these to false there, which also
+# removes their dashboards and rules. Self-managed clusters (kubeadm, RKE2, ...) keep them on.
+kubeEtcd:
+  enabled: true
+kubeScheduler:
+  enabled: true
+kubeControllerManager:
+  enabled: true
+# Off with Cilium kube-proxy replacement, or when kube-proxy metrics bind to 127.0.0.1.
+kubeProxy:
+  enabled: true
+
+grafana:
+  enabled: false
+  # Keep creating the dashboard / datasource ConfigMaps for the separate Grafana.
+  forceDeployDashboards: true
+  forceDeployDatasources: true
+  defaultDashboardsTimezone: browser
+  sidecar:
+    dashboards:
+      label: grafana_dashboard
+      labelValue: "1"
+      annotations:
+        grafana_folder: Kubernetes
+    datasources:
+      label: grafana_datasource
+      labelValue: "1"
+      # Datasource uid "prometheus", url http://kps-prometheus.monitoring:9090/
+      uid: prometheus
+      alertmanager:
+        enabled: false

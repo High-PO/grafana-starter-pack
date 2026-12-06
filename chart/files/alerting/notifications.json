@@ -1,0 +1,119 @@
+{
+  "apiVersion": 1,
+  "contactPoints": [
+    {
+      "orgId": 1,
+      "name": "slack-default",
+      "receivers": [
+        {
+          "uid": "slack-default",
+          "type": "webhook",
+          "settings": {
+            "url": "__SLACK_RELAY_URL__default",
+            "httpMethod": "POST",
+            "maxAlerts": 50,
+            "title": "{{ template \"starter.slack.title\" . }}",
+            "message": "{{ template \"starter.slack.text\" . }}",
+            "hmacConfig": {
+              "secret": "$SLACK_RELAY_HMAC_SECRET",
+              "header": "X-Grafana-Alerting-Signature",
+              "timestampHeader": "X-Grafana-Alerting-Timestamp"
+            }
+          },
+          "disableResolveMessage": false
+        }
+      ]
+    },
+    {
+      "orgId": 1,
+      "name": "slack-oncall",
+      "receivers": [
+        {
+          "uid": "slack-oncall",
+          "type": "webhook",
+          "settings": {
+            "url": "__SLACK_RELAY_URL__oncall",
+            "httpMethod": "POST",
+            "maxAlerts": 50,
+            "title": "{{ template \"starter.slack.title\" . }}",
+            "message": "{{ template \"starter.slack.text\" . }}",
+            "hmacConfig": {
+              "secret": "$SLACK_RELAY_HMAC_SECRET",
+              "header": "X-Grafana-Alerting-Signature",
+              "timestampHeader": "X-Grafana-Alerting-Timestamp"
+            }
+          },
+          "disableResolveMessage": false
+        }
+      ]
+    },
+    {
+      "orgId": 1,
+      "name": "slack-events",
+      "receivers": [
+        {
+          "uid": "slack-events",
+          "type": "webhook",
+          "settings": {
+            "url": "__SLACK_RELAY_URL__default",
+            "httpMethod": "POST",
+            "maxAlerts": 50,
+            "title": "{{ template \"starter.slack.event.title\" . }}",
+            "message": "{{ template \"starter.slack.event.text\" . }}",
+            "hmacConfig": {
+              "secret": "$SLACK_RELAY_HMAC_SECRET",
+              "header": "X-Grafana-Alerting-Signature",
+              "timestampHeader": "X-Grafana-Alerting-Timestamp"
+            }
+          },
+          "disableResolveMessage": true
+        }
+      ]
+    }
+  ],
+  "policies": [
+    {
+      "orgId": 1,
+      "receiver": "slack-default",
+      "group_by": [
+        "grafana_folder",
+        "alertname"
+      ],
+      "group_wait": "30s",
+      "group_interval": "5m",
+      "repeat_interval": "4h",
+      "routes": [
+        {
+          "receiver": "slack-events",
+          "object_matchers": [
+            [
+              "kind",
+              "=",
+              "event"
+            ]
+          ],
+          "group_wait": "5s",
+          "repeat_interval": "24h"
+        },
+        {
+          "receiver": "slack-oncall",
+          "object_matchers": [
+            [
+              "severity",
+              "=",
+              "critical"
+            ]
+          ],
+          "repeat_interval": "1h"
+        }
+      ]
+    }
+  ],
+  "templates": [
+    {
+      "orgId": 1,
+      "name": "starter-slack",
+      "template": "{{ define \"starter.slack.title\" -}}\n{{ if eq .Status \"firing\" }}🔴 Firing {{ len .Alerts.Firing }}{{ else }}✅ Resolved{{ end }} · {{ .CommonLabels.alertname }}\n{{- end }}\n\n{{ define \"starter.slack.text\" -}}\n{{ range .Alerts -}}\n{{ if eq .Status \"firing\" }}•{{ else }}◦{{ end }} *[{{ .Labels.severity }}]* {{ .Annotations.summary }}\n{{ if .Annotations.description }}    {{ .Annotations.description }}\n{{ end -}}\n{{ if .Annotations.runbook_url }}    Runbook: {{ .Annotations.runbook_url }}\n{{ end -}}\n{{ end -}}\n{{- end }}\n\n{{ define \"starter.slack.event.title\" -}}\n{{ range .Alerts.Firing }}{{ .Annotations.summary }}\n{{ end -}}\n{{- end }}\n\n{{ define \"starter.slack.event.text\" -}}\n{{ range .Alerts.Firing }}{{ .Annotations.description }}\n{{ end -}}\n{{- end }}"
+    }
+  ]
+}

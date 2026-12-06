@@ -1,0 +1,15 @@
+# grafana-starter-pack values for profile C.
+#   helm upgrade --install starter ./chart -n monitoring -f profiles/c-standalone-grafana/values-starter-pack.yaml
+# The bundled rules use kube-state-metrics / node-exporter metrics. If the backend does not have
+# them, regenerate the rules with your own groups (docs/alerting.md).
+fullnameOverride: starter
+
+grafana:
+  url: http://grafana.monitoring
+  podLabels:
+    app.kubernetes.io/name: grafana
+    app.kubernetes.io/instance: grafana
+
+grafanaHA:
+  gossipNetworkPolicy:
+    enabled: true

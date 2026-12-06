@@ -1,0 +1,29 @@
+{{- /*
+  Lets Grafana replicas reach each other on the unified alerting gossip port (9094, TCP+UDP).
+  The Grafana chart's NetworkPolicy only opens the HTTP port, so without this the alertmanager
+  cluster splits and every replica sends every notification.
+*/}}
+{{- if .Values.grafanaHA.gossipNetworkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "gsp.fullname" . }}-grafana-gossip
+  namespace: {{ .Values.grafana.namespace | default .Release.Namespace }}
+  labels:
+    {{- include "gsp.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- toYaml .Values.grafana.podLabels | nindent 6 }}
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- toYaml .Values.grafana.podLabels | nindent 14 }}
+      ports:
+        - port: 9094
+          protocol: TCP
+        - port: 9094
+          protocol: UDP
+{{- end }}

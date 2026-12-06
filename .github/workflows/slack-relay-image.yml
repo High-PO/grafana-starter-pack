@@ -1,0 +1,50 @@
+# Builds the slack-relay image (linux/amd64 + linux/arm64) and pushes it to GitHub Container Registry.
+#   tag slack-relay-v0.4.0  →  ghcr.io/<owner>/grafana-starter-pack/slack-relay:0.4.0
+name: slack-relay image
+
+on:
+  push:
+    tags: ["slack-relay-v*"]
+  pull_request:
+    paths: ["crates/slack-relay/**", "Cargo.toml", "Cargo.lock"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tag must match the crate version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          version="${GITHUB_REF_NAME#slack-relay-v}"
+          grep -qx "version = \"$version\"" crates/slack-relay/Cargo.toml || { echo "tag $GITHUB_REF_NAME does not match crates/slack-relay/Cargo.toml"; exit 1; }
+      - name: Image name
+        id: meta
+        run: |
+          echo "image=ghcr.io/${GITHUB_REPOSITORY,,}/slack-relay" >> "$GITHUB_OUTPUT"
+          echo "version=${GITHUB_REF_NAME#slack-relay-v}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: crates/slack-relay/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: ${{ startsWith(github.ref, 'refs/tags/') }}
+          provenance: mode=max
+          sbom: true
+          tags: ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}
